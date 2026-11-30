@@ -303,7 +303,7 @@ impl EditorApp {
     pub(super) fn track_name(&self, ti: usize) -> String {
         let k = self.tracks[ti].kind;
         let n = self.tracks[..=ti].iter().filter(|t| t.kind == k).count();
-        format!("{} {n}", if k == TrackKind::Video { "Video" } else { "Audio" })
+        format!("{} {n}", if k == TrackKind::Video { "映像" } else { "音声" })
     }
 
     pub(super) fn has_audio(&self, path: &Path) -> bool {
@@ -711,9 +711,9 @@ impl EditorApp {
     /// Qué hace ahora el botón de separar o unir.
     pub(super) fn link_label(&self) -> &'static str {
         if self.group(self.selected.unwrap_or(0)).len() > 1 {
-            "Separar audio y video"
+            "映像と音声を分離"
         } else {
-            "Volver a unir audio y video"
+            "映像と音声を再結合"
         }
     }
 

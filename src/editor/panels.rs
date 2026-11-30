@@ -266,7 +266,7 @@ impl EditorApp {
                 }
             });
             ui.add_enabled_ui(!self.redo.is_empty(), |ui| {
-                let tip = format!("Rehacer ({})", shortcuts::short(&self.prefs.keys, Act::Redo));
+                let tip = format!("やり直す（{}）", shortcuts::short(&self.prefs.keys, Act::Redo));
                 if icon_only_button(ui, Glyph::Redo, Kind::Ghost, &tip).clicked() {
                     self.redo();
                 }
@@ -308,7 +308,7 @@ impl EditorApp {
                                         open_folder(d);
                                     }
                                 }
-                                if button(ui, "Ver video", Kind::Secondary).clicked() {
+                                if button(ui, "動画を表示", Kind::Secondary).clicked() {
                                     let _ = std::process::Command::new("explorer").arg(&out).spawn();
                                 }
                             }
@@ -376,7 +376,7 @@ impl EditorApp {
                 if button(ui, "フィット", Kind::Ghost).on_hover_text("タイムライン全体を表示").clicked() {
                     self.run_action(Act::ZoomFit);
                 }
-                let tip = format!("Acercar ({})", shortcuts::short(&self.prefs.keys, Act::ZoomIn));
+                let tip = format!("拡大（{}）", shortcuts::short(&self.prefs.keys, Act::ZoomIn));
                 if icon_only_button(ui, Glyph::Plus, Kind::Ghost, &tip).clicked() {
                     self.run_action(Act::ZoomIn);
                 }
@@ -385,11 +385,11 @@ impl EditorApp {
                 if ui.add(egui::Slider::new(&mut zoom, 1.0..=ZOOM_MAX).logarithmic(true).show_value(false)).changed() {
                     self.zoom_to = Some((zoom, None));
                 }
-                let tip = format!("Alejar ({})", shortcuts::short(&self.prefs.keys, Act::ZoomOut));
+                let tip = format!("縮小（{}）", shortcuts::short(&self.prefs.keys, Act::ZoomOut));
                 if icon_only_button(ui, Glyph::Minus, Kind::Ghost, &tip).clicked() {
                     self.run_action(Act::ZoomOut);
                 }
-                ui.label(RichText::new("Zoom").size(13.0).color(MUTED));
+                ui.label(RichText::new("ズーム").size(13.0).color(MUTED));
                 ui.add_space(8.0);
                 let magnet = self.prefs.magnet;
                 let key = shortcuts::short(&self.prefs.keys, Act::Magnet);
@@ -453,7 +453,7 @@ impl EditorApp {
                 for (c, label, tip) in [
                     (Curve::Even, "ペア", "2つの音声が重なっても音量は下がりません"),
                     (Curve::Linear, "リニア", "直線"),
-                    (Curve::Smooth, "Suave", "ゆっくり開始・終了"),
+                    (Curve::Smooth, "緩やか", "ゆっくり開始・終了"),
                 ] {
                     if ui.add(egui::Button::new(label).selected(current == Some(c))).on_hover_text(tip).clicked() {
                         self.set_curve(fades, c);
@@ -539,7 +539,7 @@ impl EditorApp {
             let row = Rect::from_x_y_ranges(g.x_range(), yr);
             let removable = t.kind == TrackKind::Audio || !one_video;
             ui.interact(row, ui.id().with(("track", t.id)), Sense::click()).context_menu(|ui| {
-                let b = ui.add_enabled(removable, egui::Button::new("トラックを削除")).on_disabled_hover_text("Siempre queda al menos una pista de video");
+                let b = ui.add_enabled(removable, egui::Button::new("トラックを削除")).on_disabled_hover_text("映像トラックは最低1本必要です");
                 if b.clicked() {
                     act = Some((ti, true));
                     ui.close_menu();
@@ -1135,7 +1135,7 @@ impl EditorApp {
         // Mientras se arrastra una esquina, cuánto dura ese fundido.
         if let (Drag::Fade { parts, out, .. }, Some(h)) = (&self.drag, pointer) {
             let (crossed, len) = self.fade_len(&parts[0], *out);
-            let text = format!("{} {}", if crossed { "フェード" } else if *out { "Se va en" } else { "表示位置" }, fmt_len(len));
+            let text = format!("{} {}", if crossed { "フェード" } else if *out { "消えるまで" } else { "表示位置" }, fmt_len(len));
             let g = painter.layout_no_wrap(text, FontId::proportional(12.0), WHITE);
             let r = Rect::from_min_size(Pos2::new(h.x + 12.0, h.y - g.size().y - 12.0), g.size() + egui::vec2(12.0, 6.0));
             painter.rect_filled(r, 4.0, BADGE);

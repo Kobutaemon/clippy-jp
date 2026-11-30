@@ -473,7 +473,7 @@ impl EditorApp {
             ),
             (
                 "クリップを右クリック",
-                "分割, duplicar, congelar el cuadro, cambiar la velocidad, girar, espejar o recortar la imagen, silenciar, separar el audio y eliminar.".to_string(),
+                "分割、複製、フレームの固定、速度変更、回転、反転、切り抜き、消音、音声の分離、削除ができます。".to_string(),
             ),
             (
                 "速度・画像・アスペクト比",

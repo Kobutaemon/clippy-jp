@@ -201,16 +201,16 @@ impl App {
 
     fn tip(&self) -> String {
         if let Some(e) = &self.error {
-            return format!("Clippy · error: {e}");
+            return format!("Clippy · エラー：{e}");
         }
         if self.cfg.enabled {
             let mut t = format!(
-                "Clippy · grabando · {} guarda {}",
+                "Clippy · 録画中 · {}で直前の{}を保存",
                 hotkey_name(self.cfg.hotkey_vk, self.cfg.hotkey_mods),
                 fmt_secs(self.cfg.seconds)
             );
             if let Some(g) = &self.game {
-                t.push_str(&format!(" · juego: {g}"));
+                t.push_str(&format!(" · ゲーム：{g}"));
             }
             t
         } else {
@@ -280,7 +280,7 @@ impl App {
                 self.error = Some(e.clone());
                 self.tray(NIM_MODIFY);
                 if new {
-                    self.balloon("Clippy が録画できません", &format!("{e}\nSe reintenta solo."), true);
+                    self.balloon("Clippy が録画できません", &format!("{e}\n自動で再試行します。"), true);
                 }
             }
         }
@@ -322,7 +322,7 @@ fn show_menu(hwnd: HWND) {
         // El editor va primero y en negrita: es lo que más se usa después de grabar.
         let _ = AppendMenuW(menu, MF_STRING, ID_EDITOR, w!("クリップエディタを開く"));
         let _ = SetMenuDefaultItem(menu, ID_EDITOR as u32, 0);
-        let save_label = HSTRING::from(format!("Guardar clip ahora\t{key}"));
+        let save_label = HSTRING::from(format!("クリップを保存\t{key}"));
         let save_flags = if enabled { MF_STRING } else { MF_STRING | MF_GRAYED };
         let _ = AppendMenuW(menu, save_flags, ID_SAVE, &save_label);
         let _ = AppendMenuW(menu, MF_STRING, ID_FOLDER, w!("クリップフォルダを開く"));

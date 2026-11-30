@@ -159,7 +159,7 @@ impl EditorApp {
                 let tip = match (ratio, first) {
                     (None, Some((w, h))) => format!("最初のクリップと同じ ({w}×{h})"),
                     (None, None) => "最初のクリップと同じ".to_string(),
-                    (Some((w, h)), _) => format!("{w} de ancho por {h} de alto"),
+                    (Some((w, h)), _) => format!("幅 {w} × 高さ {h}"),
                 };
                 if ui.add(egui::Button::new(label).selected(ratio == self.ratio)).on_hover_text(tip).clicked() {
                     pick = Some(ratio);

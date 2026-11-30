@@ -25,11 +25,11 @@ pub fn vk_name(vk: u32) -> String {
         0x08 => "Backspace",
         0x09 => "Tab",
         0x0D => "Enter",
-        0x13 => "Pausa",
+        0x13 => "Pause",
         0x20 => "Space",
         0x21 => "Page Up",
         0x22 => "Page Down",
-        0x23 => "Fin",
+        0x23 => "End",
         0x24 => "Home",
         0x25 => "←",
         0x26 => "↑",
@@ -37,7 +37,7 @@ pub fn vk_name(vk: u32) -> String {
         0x28 => "↓",
         0x2C => "Print Screen",
         0x2D => "Insert",
-        0x2E => "Supr",
+        0x2E => "Delete",
         0x6A => "Num *",
         0x6B => "Num +",
         0x6D => "Num -",
@@ -60,7 +60,7 @@ pub fn vk_name(vk: u32) -> String {
             if n > 0 {
                 String::from_utf16_lossy(&buf[..n as usize])
             } else {
-                format!("Tecla {vk:#04X}")
+                format!("キー {vk:#04X}")
             }
         },
     }

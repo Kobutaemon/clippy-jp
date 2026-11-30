@@ -21,7 +21,7 @@ use pages::page_title;
 mod news;
 mod pages;
 
-const LABEL_W: f32 = 168.0;
+const LABEL_W: f32 = 144.0;
 /// Ayuda mientras se espera una tecla nueva (Inicio y Atajos).
 const CAPTURE_HINT: &str = "Escでキャンセル。Ctrl、Shift、Altと組み合わせ可能。";
 
@@ -267,7 +267,7 @@ impl SettingsApp {
                         let (v, m) = self.cfg.hotkey_mut(other);
                         *v = 0;
                         *m = 0;
-                        self.global_note = Some(format!("«{}» quedó sin tecla porque usaba {}.", other.label(), hotkey_name(vk, mods)));
+                        self.global_note = Some(format!("「{}」の割り当てを解除しました（{}が重複していたため）。", other.label(), hotkey_name(vk, mods)));
                     }
                 }
                 let (v, m) = self.cfg.hotkey_mut(slot);
@@ -343,8 +343,8 @@ impl eframe::App for SettingsApp {
                     ui.add(
                         egui::Label::new(
                             RichText::new(
-                                "Se cierran el editor y esta ventana. Lo que todavía no guardaste como clip se pierde.\n\n\
-                                 Si solo querés cerrar la ventana, usá la X: Clippy sigue grabando en segundo plano.",
+                                "エディタと設定画面が閉じます。クリップとして保存していない録画内容は失われます。\n\n\
+                                 右上の「×」でウィンドウを閉じると、Clippyはバックグラウンドで録画を続けます。",
                             )
                             .color(MUTED),
                         )

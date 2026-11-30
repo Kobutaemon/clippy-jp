@@ -297,7 +297,7 @@ impl Drop for Handle {
 }
 
 fn http_get(url: &str) -> Result<Vec<u8>> {
-    let rest = url.strip_prefix("https://").ok_or_else(|| anyhow!("solo https"))?;
+    let rest = url.strip_prefix("https://").ok_or_else(|| anyhow!("HTTPS接続のみ使用できます"))?;
     let (host, path) = rest.split_once('/').map(|(h, p)| (h, format!("/{p}"))).unwrap_or((rest, "/".into()));
     unsafe {
         let session = Handle(WinHttpOpen(w!("Clippy-Updater"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0));
@@ -306,7 +306,7 @@ fn http_get(url: &str) -> Result<Vec<u8>> {
         }
         let conn = Handle(WinHttpConnect(session.0, &HSTRING::from(host), INTERNET_DEFAULT_HTTPS_PORT, 0));
         if conn.0.is_null() {
-            bail!("no se pudo conectar a {host}");
+            bail!("{host}に接続できませんでした");
         }
         let req = Handle(WinHttpOpenRequest(
             conn.0,

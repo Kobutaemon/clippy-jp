@@ -113,34 +113,35 @@ pub fn bold() -> FontFamily {
 
 pub fn setup_style(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-    let mut bold = Vec::new();
-    if let Ok(b) = std::fs::read("C:\\Windows\\Fonts\\seguisb.ttf") {
-        fonts.font_data.insert("segoe-sb".into(), egui::FontData::from_owned(b).tweak(segoe_tweak()));
-        bold.push("segoe-sb".to_string());
-    }
-    if let Ok(b) = std::fs::read("C:\\Windows\\Fonts\\segoeui.ttf") {
-        fonts.font_data.insert("segoe".into(), egui::FontData::from_owned(b).tweak(segoe_tweak()));
-        fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "segoe".into());
-    }
-    // 日本語フォールバック（文字化け防止）。メトリクスがSegoeより大きいので少し縮小してレイアウトを守る。
-    for (name, path) in [
-        ("yugoth", "C:\\Windows\\Fonts\\YuGothR.ttc"),
-        ("meiryo", "C:\\Windows\\Fonts\\meiryo.ttc"),
-        ("msgothic", "C:\\Windows\\Fonts\\msgothic.ttc"),
-    ] {
-        if let Ok(b) = std::fs::read(path) {
-            let data = egui::FontData::from_owned(b).tweak(egui::FontTweak {
-                scale: 0.90,
-                y_offset_factor: -0.08,
-                ..Default::default()
-            });
-            fonts.font_data.insert(name.into(), data);
-            fonts.families.entry(FontFamily::Proportional).or_default().push(name.into());
+    let font_dir = std::env::var_os("WINDIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
+        .join("Fonts");
+    // Usar la misma fuente para kana, kanji, letras y números mantiene alineado el texto mixto.
+    let mut regular = None;
+    for file in ["meiryo.ttc", "YuGothR.ttc", "msgothic.ttc", "segoeui.ttf"] {
+        if let Ok(bytes) = std::fs::read(font_dir.join(file)) {
+            fonts.font_data.insert(file.into(), egui::FontData::from_owned(bytes));
+            fonts.families.entry(FontFamily::Proportional).or_default().insert(0, file.into());
+            regular = Some(file);
             break;
         }
     }
-    bold.extend(fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
-    fonts.families.insert(self::bold(), bold);
+
+    let mut bold_fonts = fonts.families[&FontFamily::Proportional].clone();
+    let bold_file = match regular {
+        Some("meiryo.ttc") => Some("meiryob.ttc"),
+        Some("YuGothR.ttc") => Some("YuGothB.ttc"),
+        Some("segoeui.ttf") => Some("seguisb.ttf"),
+        _ => None,
+    };
+    if let Some(file) = bold_file {
+        if let Ok(bytes) = std::fs::read(font_dir.join(file)) {
+            fonts.font_data.insert(file.into(), egui::FontData::from_owned(bytes));
+            bold_fonts.insert(0, file.into());
+        }
+    }
+    fonts.families.insert(bold(), bold_fonts);
     ctx.set_fonts(fonts);
 
     let mut style = (*ctx.style()).clone();
@@ -181,12 +182,6 @@ pub fn setup_style(ctx: &egui::Context) {
     ctx.set_style(style);
     // Ctrl+más/menos/0 son atajos del editor (zoom de la línea de tiempo): que egui no agrande toda la interfaz.
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
-}
-
-/// Segoe UI dibuja las letras un poco bajas dentro de su línea: subirlas un poco para que el texto
-/// quede centrado en botones, selectores y campos.
-fn segoe_tweak() -> egui::FontTweak {
-    egui::FontTweak { y_offset_factor: -0.11, ..Default::default() }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -624,25 +619,25 @@ pub fn fmt_bytes(b: f64) -> String {
     }
 }
 
-/// 1284 -> "1.284"
+/// 1284 -> "1,284"
 pub fn fmt_count(n: usize) -> String {
     let d = n.to_string();
     let mut out = String::new();
     for (i, c) in d.chars().enumerate() {
         if i > 0 && (d.len() - i).is_multiple_of(3) {
-            out.push('.');
+            out.push(',');
         }
         out.push(c);
     }
     out
 }
 
-/// Segundos -> "45 s", "2 min", "2 min 30 s"
+/// Segundos -> "45秒", "2分", "2分30秒"
 pub fn fmt_secs(s: u32) -> String {
     match (s / 60, s % 60) {
-        (0, s) => format!("{s} s"),
-        (m, 0) => format!("{m} min"),
-        (m, s) => format!("{m} min {s} s"),
+        (0, s) => format!("{s}秒"),
+        (m, 0) => format!("{m}分"),
+        (m, s) => format!("{m}分{s}秒"),
     }
 }
 
@@ -828,18 +823,21 @@ pub fn nav_item(ui: &mut egui::Ui, text: &str, active: bool) -> egui::Response {
 /// Tecla física dibujada (como en la web): muestra el atajo y se toca para cambiarlo.
 /// Al apretarla la cara baja hasta el borde, como una tecla de verdad.
 /// `waiting` = esperando que el usuario apriete la tecla nueva.
-pub fn keycap(ui: &mut egui::Ui, text: &str, waiting: bool) -> egui::Response {
+pub fn keycap(ui: &mut egui::Ui, text: &str, waiting: bool, max_width: f32) -> egui::Response {
     const H: f32 = 76.0;
     const LIP: f32 = 5.0;
     // El nombre puede ser largo ("Ctrl + Shift + F12"): achicar la letra para que entre.
-    let max_w = 280.0;
+    let max_w = max_width.clamp(96.0, 280.0);
     let mut size = 26.0;
     let mut galley = ui.painter().layout_no_wrap(text.to_owned(), FontId::new(size, bold()), TEXT);
     while galley.size().x > max_w - 36.0 && size > 13.0 {
         size -= 1.0;
         galley = ui.painter().layout_no_wrap(text.to_owned(), FontId::new(size, bold()), TEXT);
     }
-    let w = (galley.size().x + 44.0).clamp(96.0, max_w);
+    if galley.size().x > max_w - 36.0 {
+        galley = one_line(ui.painter(), text.to_owned(), FontId::new(size, bold()), max_w - 36.0);
+    }
+    let w = (galley.size().x + 36.0).clamp(96.0, max_w);
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, H), Sense::click());
     if ui.is_rect_visible(rect) {
         let t = press(ui, &resp);

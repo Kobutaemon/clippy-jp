@@ -48,9 +48,9 @@ impl SettingsApp {
                     });
                 });
                 let sub = if self.cfg.enabled {
-                    format!("{} guarda los últimos {}", hotkey_name(self.cfg.hotkey_vk, self.cfg.hotkey_mods), fmt_secs(self.cfg.seconds))
+                    format!("{}で直前の{}を保存", hotkey_name(self.cfg.hotkey_vk, self.cfg.hotkey_mods), fmt_secs(self.cfg.seconds))
                 } else {
-                    "何も保存されていません".into()
+                    "録画は一時停止中です".into()
                 };
                 ui.label(RichText::new(sub).size(12.5).color(MUTED));
             } else {
@@ -98,7 +98,7 @@ impl SettingsApp {
     }
 
     pub(super) fn home_page(&mut self, ui: &mut egui::Ui) {
-        page_title(ui, "ホーム", "クリップの録画方法。");
+        page_title(ui, "ホーム", "クリップの保存と録画・音声の設定");
         // Lo primero que se busca: con qué tecla se guarda un clip. Va arriba y se cambia ahí mismo.
         self.clip_key_hero(ui);
         ui.add_space(12.0);
@@ -115,9 +115,9 @@ impl SettingsApp {
         let busy = self.update_busy();
         // El pie se arma de abajo hacia arriba: lo primero que se agrega queda abajo del botón.
         if let Some(Err(e)) = self.update_status.lock().unwrap().clone() {
-            ui.add(egui::Label::new(RichText::new(format!("No se pudo actualizar: {e}")).size(12.0).color(DANGER)).wrap());
+            ui.add(egui::Label::new(RichText::new(format!("更新に失敗しました。{e}")).size(12.0).color(DANGER)).wrap());
         }
-        let label = if busy { format!("Bajando la {v}…") } else { format!("{v} に更新") };
+        let label = if busy { format!("{v}をダウンロード中…") } else { format!("{v} に更新") };
         let tip = format!("現在のバージョンは {} です。", update::current());
         let size = egui::vec2(ui.available_width(), 36.0);
         let r = ui.add_enabled_ui(!busy, |ui| icon_button(ui, Glyph::Download, &label, Kind::Secondary, size)).inner;
@@ -133,57 +133,58 @@ impl SettingsApp {
         let (vk, mods) = self.cfg.hotkey(a);
         let waiting = self.capturing == Some(a);
         hero_card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 22.0;
-                    let text = if waiting { "押してください…".to_string() } else { hotkey_name(vk, mods) };
-                    if keycap(ui, &text, waiting).on_hover_text("タップしてキーを変更").clicked() {
-                        self.start_capture(a);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 20.0;
+                let hotkey = hotkey_name(vk, mods);
+                let text = if waiting { "入力待ち" } else { &hotkey };
+                let max_key_width = ui.available_width() * 0.4;
+                if keycap(ui, text, waiting, max_key_width)
+                    .on_hover_text(if waiting { CAPTURE_HINT.to_owned() } else { format!("{hotkey}（クリックして変更）") })
+                    .clicked()
+                {
+                    self.start_capture(a);
+                }
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(RichText::new("クリップを保存するキー").family(bold()).size(20.0).color(TEXT));
+                    let sub = if waiting {
+                        format!("新しいキーを押してください。{CAPTURE_HINT}")
+                    } else {
+                        format!("ゲーム中でも{hotkey}を押すと、直前の{}を保存できます。", fmt_secs(self.cfg.seconds))
+                    };
+                    ui.add(egui::Label::new(RichText::new(sub).color(MUTED)).wrap());
+                    if !waiting {
+                        let note = self.global_note.as_deref().unwrap_or("キーをクリックして変更できます。");
+                        ui.add(egui::Label::new(RichText::new(note).size(12.5).color(MUTED)).wrap());
                     }
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        ui.add_space(4.0);
-                        ui.label(RichText::new("クリップを保存するキー").family(bold()).size(20.0).color(TEXT));
-                        let sub = if waiting {
-                            format!("新しいキーを押してください。{CAPTURE_HINT}")
-                        } else {
-                            format!("いつでも（ゲーム中でも）{} を押すと、直近 {} が保存されます。", hotkey_name(vk, mods), fmt_secs(self.cfg.seconds))
-                        };
-                        ui.add(egui::Label::new(RichText::new(sub).color(MUTED)).wrap());
-                        let note = match &self.global_note {
-                            Some(n) if !waiting => n.clone(),
-                            _ => "キーをタップして変更。".to_string(),
-                        };
-                        ui.label(RichText::new(note).size(12.5).color(MUTED));
-                    });
                 });
             });
+        });
     }
 
     /// Tarjeta destacada para abrir el editor.
     fn editor_hero(&mut self, ui: &mut egui::Ui) {
         hero_card(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new("クリップエディタ").family(bold()).size(17.0).color(TEXT));
-                        ui.label(RichText::new("クリップを切り取り、結合し、一つの動画に書き出せます。").color(MUTED));
-                        let info = match self.clips {
-                            (0, _) => "まだクリップが保存されていません。".to_string(),
-                            (n, last) => format!(
-                                "{} {} · el último {}",
-                                fmt_count(n),
-                                if n == 1 { "クリップを保存しました" } else { "clips guardados" },
-                                last.map(ago).unwrap_or_default()
-                            ),
-                        };
-                        ui.label(RichText::new(info).size(12.5).color(MUTED));
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if icon_button(ui, Glyph::Film, "エディタを開く", Kind::Secondary, egui::vec2(150.0, 40.0)).clicked() {
-                            Mode::Editor(None).launch();
-                        }
-                    });
+            let button_size = egui::vec2(162.0, 40.0);
+            ui.horizontal(|ui| {
+                let text_width = ui.available_width() - button_size.x - ui.spacing().item_spacing.x;
+                ui.allocate_ui_with_layout(egui::vec2(text_width, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(text_width);
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(RichText::new("クリップエディタ").family(bold()).size(17.0).color(TEXT));
+                    ui.add(egui::Label::new(RichText::new("クリップを切り取り、つなぎ合わせて書き出せます。").color(MUTED)).wrap());
+                    let info = match self.clips {
+                        (0, _) => "保存済みのクリップはありません。".to_string(),
+                        (n, None) => format!("保存済み {}件", fmt_count(n)),
+                        (n, Some(last)) => format!("保存済み {}件（最終保存：{}）", fmt_count(n), ago(last)),
+                    };
+                    ui.add(egui::Label::new(RichText::new(info).size(12.5).color(MUTED)).wrap());
                 });
+                if icon_button(ui, Glyph::Film, "エディタを開く", Kind::Secondary, button_size).clicked() {
+                    Mode::Editor(None).launch();
+                }
             });
+        });
     }
 
     pub(super) fn about_section(&mut self, ui: &mut egui::Ui) {
@@ -201,7 +202,7 @@ impl SettingsApp {
                     None => {
                         let label = if self.checking { "確認中…" } else { "更新を確認" };
                         // Ancho fijo: al pasar a "確認中…" no se achica ni se corre.
-                        let size = egui::vec2(190.0, 0.0);
+                        let size = egui::vec2(116.0, 0.0);
                         if ui.add_enabled_ui(!self.checking, |ui| button_sized(ui, label, Kind::Secondary, size)).inner.clicked() {
                             self.start_check();
                         }
@@ -236,7 +237,7 @@ impl SettingsApp {
                         .custom_formatter(|v, _| fmt_secs(v as u32)),
                 );
             });
-            hint(ui, LABEL_W + 8.0, format!("キーを押す前の直近 {} を保存します。", fmt_secs(self.cfg.seconds)));
+            hint(ui, LABEL_W + 8.0, format!("キーを押した時点からさかのぼって{}を保存します。", fmt_secs(self.cfg.seconds)));
             divider(ui);
             row(ui, "画質", LABEL_W, |ui| {
                 // 0 = "カスタム": se elige el bitrate a mano.
@@ -256,7 +257,7 @@ impl SettingsApp {
                 hint(ui, LABEL_W + 8.0, "Mbpsが高いほど画質が良く、ファイルサイズも大きくなります。1080p/60fpsなら40〜60で十分きれいです。1440pや4Kなら80以上がおすすめです。");
             }
             row(ui, "解像度", LABEL_W, |ui| {
-                let labels = RESOLUTIONS.map(|r| if r == 0 { "モニターと同じ".to_string() } else { format!("{r}p") });
+                let labels = RESOLUTIONS.map(|r| if r == 0 { "元のまま".to_string() } else { format!("{r}p") });
                 let opts: Vec<(u32, &str)> = RESOLUTIONS.iter().zip(&labels).map(|(&r, l)| (r, l.as_str())).collect();
                 seg(ui, &mut self.cfg.resolution, &opts);
             });
@@ -280,7 +281,7 @@ impl SettingsApp {
             );
             divider(ui);
             row(ui, "メモリ", LABEL_W, |ui| {
-                ui.label(RichText::new(format!("録画中は約 {} MB の RAM", self.cfg.typical_ram_mb())).family(bold()).color(TEXT));
+                ui.label(RichText::new(format!("録画中は約{} MB", self.cfg.typical_ram_mb())).family(bold()).color(TEXT));
             });
             hint(ui, LABEL_W + 8.0, "タスクマネージャーの表示に近い概算です。クリップが長い、画質が高い、画面の動きが多いと少し増えます。");
             divider(ui);
@@ -322,7 +323,7 @@ impl SettingsApp {
                             *m = 0;
                         }
                         let text = if capturing {
-                            "キーを押してください…".to_string()
+                            "入力待ち…".to_string()
                         } else if vk == 0 {
                             "未割り当て".to_string()
                         } else {
@@ -330,7 +331,7 @@ impl SettingsApp {
                         };
                         let kind = if capturing { Kind::Selected } else { Kind::Secondary };
                         let w = ui.available_width();
-                        if button_sized(ui, &text, kind, egui::vec2(w, 34.0)).clicked() {
+                        if button_fit(ui, None, &text, kind, egui::vec2(w, 34.0)).clicked() {
                             self.start_capture(a);
                         }
                     });
@@ -472,15 +473,13 @@ fn volume_row(ui: &mut egui::Ui, label: &str, on: &mut bool, vol: &mut u32) {
 
 fn ago(t: SystemTime) -> String {
     let s = SystemTime::now().duration_since(t).map(|d| d.as_secs()).unwrap_or(0);
-    let hace = |n: u64, one: &str, many: &str| format!("hace {n} {}", if n == 1 { one } else { many });
     match s {
-        0..=59 => "hace un momento".into(),
-        60..=3599 => format!("hace {} min", s / 60),
-        3600..=86_399 => format!("hace {} h", s / 3600),
-        86_400..=172_799 => "ayer".into(),
-        172_800..=604_799 => hace(s / 86_400, "día", "días"),
-        604_800..=2_591_999 => hace(s / 604_800, "semana", "semanas"),
-        2_592_000..=31_535_999 => hace(s / 2_592_000, "mes", "meses"),
-        _ => hace(s / 31_536_000, "año", "años"),
+        0..=59 => "たった今".into(),
+        60..=3599 => format!("{}分前", s / 60),
+        3600..=86_399 => format!("{}時間前", s / 3600),
+        86_400..=604_799 => format!("{}日前", s / 86_400),
+        604_800..=2_591_999 => format!("{}週間前", s / 604_800),
+        2_592_000..=31_535_999 => format!("{}か月前", s / 2_592_000),
+        _ => format!("{}年前", s / 31_536_000),
     }
 }

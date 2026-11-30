@@ -211,7 +211,7 @@ impl Video {
         t.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32)?;
         t.SetUINT64(&MF_MT_FRAME_SIZE, pack(w, h))?;
         r.SetCurrentMediaType(VIDEO, None, &t).map_err(|_| {
-            anyhow!("Windows no puede decodificar este video. Si es HEVC, instalá \"Extensiones de video HEVC\" desde Microsoft Store.")
+            anyhow!("この動画をデコードできません。HEVC形式の場合は、Microsoft Storeで「HEVC ビデオ拡張機能」をインストールしてください。")
         })?;
         let cur = r.GetCurrentMediaType(VIDEO)?;
         let stride = cur.GetUINT32(&MF_MT_DEFAULT_STRIDE).map(|s| s as i32).unwrap_or((w * 4) as i32);

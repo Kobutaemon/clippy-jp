@@ -241,16 +241,16 @@ impl EditorApp {
                             ui,
                             &mut d.quality,
                             &[
-                                (Quality::Recommended, "Recomendada"),
+                                (Quality::Recommended, "推奨"),
                                 (Quality::High, "高"),
                                 (Quality::Medium, "中"),
                                 (Quality::Low, "低"),
-                                (Quality::MaxSize, "Por tamaño"),
+                                (Quality::MaxSize, "容量指定"),
                             ],
                         );
                     });
                     if d.quality == Quality::MaxSize {
-                        row(ui, "Tamaño máximo", 170.0, |ui| {
+                        row(ui, "最大サイズ", 170.0, |ui| {
                             seg(ui, &mut d.size_mb, &[(10, "10 MB"), (25, "25 MB"), (50, "50 MB"), (100, "100 MB")]);
                         });
                     }
@@ -258,7 +258,7 @@ impl EditorApp {
                     note_box(ui, |ui| match &plan {
                         Some(p) => {
                             let format = if p.copy == Some(true) {
-                                format!("{}×{} · {:.0} fps · igual al original", p.width, p.height, p.fps)
+                                format!("{}×{} · {:.0} fps · 元の動画と同じ", p.width, p.height, p.fps)
                             } else {
                                 format!("{}×{} · {:.0} fps · {:.1} Mbps · MP4 H.264", p.width, p.height, p.fps, p.bitrate as f64 / 1e6)
                             };
@@ -269,17 +269,17 @@ impl EditorApp {
                                 });
                             });
                             let how = match p.copy {
-                                Some(true) => "Se copia sin recodificar: es instantáneo y no pierde calidad.".to_string(),
-                                None => "Si los cortes caen en fotogramas clave se copia al instante; si no, se renderiza con la GPU.".to_string(),
+                                Some(true) => "再エンコードせず、そのままの画質ですぐに書き出します。".to_string(),
+                                None => "カット位置がキーフレームと一致する場合はそのまま書き出し、一致しない場合はGPUで処理します。".to_string(),
                                 Some(false) => {
-                                    let why = if p.original { " para cortar justo donde marcaste" } else { "" };
-                                    format!("Se renderiza con la GPU{why}: tarda unos {}.", fmt_secs((p.seconds / 3.0).ceil().max(1.0) as u32))
+                                    let why = if p.original { "（指定位置でカット）" } else { "" };
+                                    format!("GPUで処理します{why}。目安は約{}です。", fmt_secs((p.seconds / 3.0).ceil().max(1.0) as u32))
                                 }
                             };
                             ui.label(RichText::new(format!("長さ {} · {how}", fmt_time((p.seconds * 1e7) as i64))).size(12.5).color(MUTED));
                             if p.low_quality {
                                 ui.label(
-                                    RichText::new("Con ese tamaño la imagen se va a ver con poca calidad. Probá bajar la resolución o los cuadros por segundo.")
+                                    RichText::new("このサイズでは画質が低下します。解像度やフレームレートを下げてください。")
                                         .size(12.5)
                                         .color(DANGER),
                                 );
@@ -292,7 +292,7 @@ impl EditorApp {
                 });
             });
             modal_footer(ui, |ui| {
-                if button_sized(ui, "Restablecer", Kind::Secondary, egui::vec2(0.0, 38.0)).on_hover_text("Volver a Original / Recomendada").clicked() {
+                if button_sized(ui, "初期設定に戻す", Kind::Secondary, egui::vec2(0.0, 38.0)).on_hover_text("解像度・フレームレート・画質を初期設定に戻す").clicked() {
                     d.height = 0;
                     d.fps = 0;
                     d.quality = Quality::Recommended;

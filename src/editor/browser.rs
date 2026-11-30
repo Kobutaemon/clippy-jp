@@ -52,15 +52,6 @@ enum Dialog {
     Name { name: String, files: Vec<PathBuf>, rename: Option<PathBuf>, error: Option<String> },
 }
 
-/// "1 clip", "3 clips".
-fn count(n: usize, one: &str, many: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{} {many}", fmt_count(n))
-    }
-}
-
 /// Lo que entra en el renglón de abajo de una tarjeta: tamaño y de dónde viene.
 fn asset_card(ui: &mut egui::Ui, rect: Rect, a: &Asset, info: Option<&library::Info>, selected: bool, used: bool) -> (egui::Response, bool) {
     let resp = ui.interact(rect, ui.id().with(("asset", &a.path)), Sense::click());
@@ -124,10 +115,10 @@ fn folder_card(ui: &mut egui::Ui, rect: Rect, f: &Folder) -> egui::Response {
     shapes.extend(glyph(Glyph::Folder, thumb.center(), (thumb.height() * 0.32).clamp(18.0, 40.0), ICON));
     let title = one_line(p, f.name.clone(), FontId::proportional(13.0), rect.width() - 4.0);
     shapes.push(Shape::galley(Pos2::new(rect.left() + 2.0, thumb.bottom() + 6.0), title, TEXT));
-    let sub = one_line(p, count(f.count, "video", "videos"), FontId::proportional(11.5), rect.width() - 4.0);
+    let sub = one_line(p, format!("動画 {}件", fmt_count(f.count)), FontId::proportional(11.5), rect.width() - 4.0);
     shapes.push(Shape::galley(Pos2::new(rect.left() + 2.0, thumb.bottom() + 25.0), sub, MUTED));
     paint_pressed(ui, rect.center(), press(ui, &resp), PRESS_DEPTH, shapes);
-    resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("{}\nClic para abrirla", f.name))
+    resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("{}\nクリックして開く", f.name))
 }
 
 /// Lo que se pidió desde la lista (se hace después de dibujarla).
@@ -190,7 +181,7 @@ impl EditorApp {
             ui.set_height(32.0);
             match self.browser.dir.clone() {
                 Some(dir) => {
-                    if icon_only_button(ui, Glyph::Back, Kind::Ghost, "Volver a la biblioteca").clicked() {
+                    if icon_only_button(ui, Glyph::Back, Kind::Ghost, "ライブラリに戻る").clicked() {
                         todo.push(Do::Open(None));
                     }
                     let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -220,7 +211,7 @@ impl EditorApp {
                 .show_inside(ui, |ui| {
                     ui.horizontal(|ui| {
                         let n = self.browser.sel.len();
-                        ui.label(RichText::new(if n == 1 { "1 elegido".to_string() } else { format!("{} elegidos", fmt_count(n)) }).size(13.0).color(MUTED));
+                        ui.label(RichText::new(format!("{}件選択中", fmt_count(n))).size(13.0).color(MUTED));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if icon_only_button(ui, Glyph::Trash, Kind::Ghost, "削除 (Delete)").clicked() {
                                 todo.push(Do::Dialog(Dialog::Delete(self.selected_assets())));
@@ -354,7 +345,7 @@ impl EditorApp {
                     let paths: Vec<PathBuf> = self.assets.iter().filter(|x| b.sel.contains(&x.path)).map(|x| x.path.clone()).collect();
                     let n = paths.len();
                     let imported = self.assets.iter().filter(|x| b.sel.contains(&x.path) && x.imported).count();
-                    let label = if n == 1 { "タイムラインに追加".to_string() } else { format!("{} をタイムラインに追加", count(n, "video", "videos")) };
+                    let label = if n == 1 { "タイムラインに追加".to_string() } else { format!("{}件をタイムラインに追加", fmt_count(n)) };
                     if ui.button(label).clicked() {
                         todo.push(Do::Add(paths.clone()));
                         ui.close_menu();
@@ -467,7 +458,7 @@ impl EditorApp {
         self.browser.sel.clear();
         self.scan();
         if !failed.is_empty() {
-            self.message = Some((false, format!("No se pudo mover: {}", failed.join(", ")), None));
+            self.message = Some((false, format!("移動できませんでした。{}", failed.join(", ")), None));
         }
     }
 
@@ -494,7 +485,7 @@ impl EditorApp {
         self.browser.sel.clear();
         self.scan();
         if !failed.is_empty() {
-            self.message = Some((false, format!("No se pudo eliminar: {}", failed.join(", ")), None));
+            self.message = Some((false, format!("削除できませんでした。{}", failed.join(", ")), None));
         }
     }
 
@@ -523,14 +514,14 @@ impl EditorApp {
     fn name_folder(&mut self, name: &str, files: Vec<PathBuf>, rename: Option<PathBuf>) -> Result<(), String> {
         let name = name.trim();
         if !library::folder_name_ok(name) {
-            return Err("Ese nombre no sirve: no puede llevar < > : \" / \\ | ? * ni terminar en punto.".into());
+            return Err("名前に < > : \" / \\ | ? * は使えません。末尾にピリオドも使えません。".into());
         }
         let to = self.cfg.output_dir.join(name);
         if rename.as_deref() == Some(to.as_path()) {
             return Ok(());
         }
         if to.exists() {
-            return Err("Ya hay una carpeta con ese nombre.".into());
+            return Err("同じ名前のフォルダが既にあります。".into());
         }
         match rename {
             Some(from) => {
@@ -548,7 +539,7 @@ impl EditorApp {
                 }
             }
             None => {
-                std::fs::create_dir(&to).map_err(|e| format!("No se pudo crear la carpeta: {e}"))?;
+                std::fs::create_dir(&to).map_err(|e| format!("フォルダを作成できませんでした。{e}"))?;
                 if !files.is_empty() {
                     self.move_assets(files, &to);
                 }
@@ -570,25 +561,22 @@ impl EditorApp {
                 let own = n - imported;
                 let used = paths.iter().filter(|p| self.is_used(p)).count();
                 let title = match (own, n) {
-                    (0, 1) => "¿Quitar este video de la biblioteca?".to_string(),
-                    (0, _) => format!("{} をライブラリから削除しますか？", count(n, "video", "videos")),
+                    (0, 1) => "この動画をライブラリから取り除きますか？".to_string(),
+                    (0, _) => format!("動画{}件をライブラリから取り除きますか？", fmt_count(n)),
                     (_, 1) => "このクリップを削除しますか？".to_string(),
-                    _ => format!("{} を削除しますか？", count(n, "video", "videos")),
+                    _ => format!("選択した{}件を削除しますか？", fmt_count(n)),
                 };
                 let mut lines = Vec::new();
-                if own == 1 {
-                    lines.push(if n == 1 { "ごみ箱に移動します。後悔したらそこから復元できます。".to_string() } else { "1件をごみ箱に移動します。後悔したらそこから復元できます。".to_string() });
-                } else if own > 1 {
-                    let rest = "をごみ箱に移動します。後悔したらそこから復元できます。";
-                    lines.push(if own == n { format!("S{}", &rest[1..]) } else { format!("{} {rest}", fmt_count(own)) });
+                if own > 0 {
+                    lines.push(format!("{}件をごみ箱に移動します。ごみ箱から復元できます。", fmt_count(own)));
                 }
                 if imported > 0 {
-                    lines.push(if imported == 1 { "インポートした項目はリストから外れるだけです。ファイルはそのまま残ります。".to_string() } else { format!("インポートした {} 件はリストから外れるだけです。ファイルはそのまま残ります。", fmt_count(imported)) });
+                    lines.push(format!("インポートした{}件はライブラリから外れます。元のファイルは残ります。", fmt_count(imported)));
                 }
                 if used > 0 && own > 0 {
-                    lines.push(if used == 1 { "タイムラインにあります。そこからも削除されます。".to_string() } else { format!("{} 件はタイムラインにあります。そこからも削除されます。", fmt_count(used)) });
+                    lines.push(format!("タイムライン上の{}件も削除されます。", fmt_count(used)));
                 }
-                let ok = if own == 0 { "削除" } else { "削除" };
+                let ok = if own == 0 { "取り除く" } else { "削除" };
                 confirm(ctx, &title, &lines, ok, &mut action)
             }
             Dialog::DeleteFolder(dir) => {
@@ -596,19 +584,19 @@ impl EditorApp {
                 let inside = library::scan(dir, None, &[]).1;
                 let used = inside.iter().filter(|a| self.is_used(&a.path)).count();
                 let mut lines = vec![if inside.is_empty() {
-                    "Se manda a la Papelera de reciclaje.".to_string()
+                    "フォルダをごみ箱に移動します。".to_string()
                 } else {
-                    format!("中の {} 件とともにごみ箱に移動します。後悔したらそこから復元できます。", count(inside.len(), "video", "videos"))
+                    format!("中の動画{}件とともにごみ箱に移動します。", fmt_count(inside.len()))
                 }];
                 if used > 0 {
-                    lines.push(format!("{} 件はタイムラインにあります。そこからも削除されます。", if used == 1 { "Uno está".to_string() } else { format!("{} están", fmt_count(used)) }));
+                    lines.push(format!("タイムライン上の{}件も削除されます。", fmt_count(used)));
                 }
                 confirm(ctx, &format!("フォルダ「{name}」を削除しますか？"), &lines, "削除", &mut action)
             }
             Dialog::Name { name, rename, error, .. } => {
                 let title = if rename.is_some() { "名前を変更" } else { "新しいフォルダ" };
                 let ok = if rename.is_some() { "保存" } else { "作成" };
-                modal(ctx, "lib_name", title, "Se crea dentro de la carpeta de clips.", 460.0, |ui| {
+                modal(ctx, "lib_name", title, "クリップの保存先フォルダ内に作成します。", 460.0, |ui| {
                     modal_body(ui, |ui| {
                         let r = ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY).margin(egui::vec2(10.0, 7.0)).font(FontId::proportional(14.0)));
                         if !r.has_focus() && !r.lost_focus() {

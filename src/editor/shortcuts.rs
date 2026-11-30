@@ -77,7 +77,7 @@ pub const ALL: [Act; 24] = [
     Act::Shortcuts,
 ];
 
-pub const GROUPS: [&str; 4] = ["Reproducción", "編集", "Vista", "ファイル"];
+pub const GROUPS: [&str; 4] = ["再生", "編集", "表示", "ファイル"];
 
 fn k(key: &str, ctrl: bool, shift: bool) -> Combo {
     Combo { key: key.into(), ctrl, shift, alt: false }
@@ -125,27 +125,27 @@ impl Act {
 
     pub fn label(self) -> &'static str {
         match self {
-            Act::PlayPause => "Reproducir / pausar",
+            Act::PlayPause => "再生／一時停止",
             Act::PrevFrame => "前のフレーム",
             Act::NextFrame => "次のフレーム",
-            Act::Back => "Retroceder 1 segundo",
+            Act::Back => "1秒戻る",
             Act::Forward => "1秒進む",
-            Act::ToStart => "Ir al inicio",
-            Act::ToEnd => "Ir al final",
+            Act::ToStart => "先頭に移動",
+            Act::ToEnd => "末尾に移動",
             Act::Split => "カーソル位置で分割",
             Act::Duplicate => "クリップを複製",
             Act::Delete => "クリップを削除",
             Act::Freeze => "カーソル位置のフレームをフリーズ",
-            Act::Marker => "Poner o sacar un marcador",
-            Act::MuteClip => "ミュート o activar el sonido del clip",
-            Act::Link => "Separar o unir el audio y el video",
-            Act::Magnet => "マグネット: pegar los clips solos",
+            Act::Marker => "マーカーを追加／削除",
+            Act::MuteClip => "クリップの消音を切り替え",
+            Act::Link => "映像と音声を分離／結合",
+            Act::Magnet => "スナップを切り替え",
             Act::Undo => "元に戻す",
-            Act::Redo => "Rehacer",
+            Act::Redo => "やり直す",
             Act::ZoomIn => "タイムラインをズームイン",
             Act::ZoomOut => "タイムラインをズームアウト",
             Act::ZoomFit => "タイムライン全体を表示",
-            Act::Fullscreen => "Pantalla completa",
+            Act::Fullscreen => "全画面表示",
             Act::Import => "動画をインポート",
             Act::Export => "動画をエクスポート",
             Act::Shortcuts => "ヘルプとショートカット",
@@ -200,10 +200,10 @@ pub fn binding(keys: &Keys, a: Act) -> Combo {
     keys.get(a.id()).cloned().unwrap_or_else(|| a.default_combo())
 }
 
-/// Texto para mostrar una combinación ("Ctrl + D", "スペース", "Sin asignar").
+/// Texto para mostrar una combinación ("Ctrl + D", "スペース", "未割り当て").
 pub fn label(c: &Combo) -> String {
     if c.key.is_empty() {
-        return "Sin asignar".into();
+        return "未割り当て".into();
     }
     let key = match c.key.as_str() {
         "Left" => "←",
@@ -211,10 +211,6 @@ pub fn label(c: &Combo) -> String {
         "Up" => "↑",
         "Down" => "↓",
         "Space" => "スペース",
-        "Delete" => "Supr",
-        "Backspace" => "Backspace",
-        "Home" => "Home",
-        "End" => "Fin",
         "PageUp" => "Page Up",
         "PageDown" => "Page Down",
         "Escape" => "Esc",
@@ -292,7 +288,7 @@ impl Editor {
         for other in ALL {
             if other != a && binding(keys, other) == c {
                 keys.insert(other.id().into(), Combo::default());
-                self.note = Some(format!("«{}» quedó sin tecla porque usaba {}.", other.label(), label(&c)));
+                self.note = Some(format!("「{}」の割り当てを解除しました（{}が重複していたため）。", other.label(), label(&c)));
             }
         }
         if c == a.default_combo() {
@@ -306,7 +302,7 @@ impl Editor {
     pub fn reset(&mut self, keys: &mut Keys) {
         keys.clear();
         self.capturing = None;
-        self.note = Some("Se restablecieron los atajos originales.".into());
+        self.note = Some("ショートカットを初期設定に戻しました。".into());
     }
 
     /// Lista de acciones con su tecla, en dos columnas por grupo. Tocar una empieza a esperar la
