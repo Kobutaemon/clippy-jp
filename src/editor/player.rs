@@ -85,6 +85,14 @@ pub struct Player {
 impl Player {
     /// Con `video` solo se decodifica la imagen (una pieza de una pista de video); sin él, solo el sonido.
     pub fn open(path: PathBuf, probe: &media::Probe, ctx: egui::Context, video: bool) -> Player {
+        Self::open_streams(path, probe, ctx, video, !video)
+    }
+
+    pub(super) fn open_clip(path: PathBuf, probe: &media::Probe, ctx: egui::Context) -> Self {
+        Self::open_streams(path, probe, ctx, true, true)
+    }
+
+    fn open_streams(path: PathBuf, probe: &media::Probe, ctx: egui::Context, video: bool, audio: bool) -> Self {
         let clock = Arc::new(Clock::new());
         let shared = Arc::new(Shared::default());
         // Vista previa a 960 px de ancho como máximo: alcanza y es liviana.
@@ -99,7 +107,7 @@ impl Player {
         });
         let gain = Arc::new(AtomicU32::new(1.0f32.to_bits()));
         let speed = Arc::new(AtomicU64::new(1.0f64.to_bits()));
-        let atx = if !video && probe.audio.is_some() {
+        let atx = if audio && probe.audio.is_some() {
             let (atx, arx) = mpsc::channel();
             let (path, gain, speed) = (path.clone(), gain.clone(), speed.clone());
             std::thread::spawn(move || audio_thread(path, arx, gain, speed));

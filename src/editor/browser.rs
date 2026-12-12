@@ -10,6 +10,7 @@ use eframe::egui::{self, Align, Align2, Color32, CursorIcon, FontId, Layout, Pos
 
 use crate::ui_kit::theme::*;
 use crate::ui_kit::window::open_folder;
+use super::day_playback::DayPlayback;
 use super::library::{self, Asset, Folder};
 use super::shortcuts::{self, Act};
 use super::EditorApp;
@@ -41,6 +42,7 @@ pub(super) struct Browser {
     /// Lo último que se tocó es la biblioteca: Supr borra lo elegido acá y no en la línea de tiempo.
     pub(super) focus: bool,
     dialog: Option<Dialog>,
+    day_playback: Option<DayPlayback>,
 }
 
 enum Dialog {
@@ -202,6 +204,11 @@ impl EditorApp {
             });
         });
         ui.add_space(10.0);
+        if wide_button(ui, "日付で連続再生", Kind::Secondary, 32.0).clicked() {
+            self.pause();
+            self.browser.day_playback = Some(DayPlayback::new(&self.cfg.output_dir));
+        }
+        ui.add_space(8.0);
 
         // Abajo, lo elegido y qué hacer con eso.
         if !self.browser.sel.is_empty() {
@@ -419,7 +426,7 @@ impl EditorApp {
 
     /// Hay un diálogo de la biblioteca abierto (los atajos esperan).
     pub(super) fn library_dialog_open(&self) -> bool {
-        self.browser.dialog.is_some()
+        self.browser.dialog.is_some() || self.browser.day_playback.is_some()
     }
 
     /// Supr con la biblioteca elegida: pedir confirmación para borrar lo elegido.
@@ -551,6 +558,12 @@ impl EditorApp {
 
     /// Los diálogos de la biblioteca: confirmar antes de borrar y elegir el nombre de una carpeta.
     pub(super) fn library_dialogs(&mut self, ctx: &egui::Context) {
+        if let Some(playback) = &mut self.browser.day_playback {
+            if playback.show(ctx, &self.loader) {
+                self.browser.day_playback = None;
+            }
+            return;
+        }
         let Some(mut d) = self.browser.dialog.take() else { return };
         // 0 = sigue abierto, 1 = cancelar, 2 = hacerlo.
         let mut action = 0;
