@@ -18,7 +18,7 @@ use crate::ui_kit::sound;
 use crate::ui_kit::theme::*;
 use crate::ui_kit::window::open_folder;
 
-use super::{Page, SettingsApp, CAPTURE_HINT, LABEL_W};
+use super::{DayPlayback, Page, SettingsApp, CAPTURE_HINT, DAY_PLAYBACK_TITLE, LABEL_W};
 
 pub(super) fn page_title(ui: &mut egui::Ui, title: &str, sub: &str) {
     ui.label(RichText::new(title).family(bold()).size(26.0).color(TEXT));
@@ -67,9 +67,13 @@ impl SettingsApp {
             (Page::Home, "ホーム"),
             (Page::Keys, "ショートカット"),
             (Page::General, "一般"),
+            (Page::DayPlayback, DAY_PLAYBACK_TITLE),
         ] {
             if nav_item(ui, label, self.page == page).clicked() {
-                self.page = page;
+                if self.page != page {
+                    self.page = page;
+                    self.day_playback = (page == Page::DayPlayback).then(|| DayPlayback::new(&self.cfg.output_dir));
+                }
                 self.end_capture();
             }
         }
@@ -88,7 +92,11 @@ impl SettingsApp {
                     open_folder(&self.cfg.output_dir);
                 }
                 // Un solo botón principal: con la grabadora cerrada, lo principal es abrirla.
-                let editor = if self.main_running { Kind::Primary } else { Kind::Secondary };
+                let editor = if self.main_running && self.page != Page::DayPlayback {
+                    Kind::Primary
+                } else {
+                    Kind::Secondary
+                };
                 if icon_button(ui, Glyph::Film, "エディタを開く", editor, egui::vec2(w, 42.0)).clicked() {
                     Mode::Editor(None).launch();
                 }

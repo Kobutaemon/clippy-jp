@@ -11,6 +11,7 @@ use crate::app::keys::{self, hotkey_name};
 use crate::app::mode::{close_tray, find_tray, post_tray, Window, WM_HOTKEY_SUSPEND, WM_RELOAD};
 use crate::app::update;
 use crate::config::{self, Config, GlobalAction};
+use crate::editor::day_playback::{DayPlayback, TITLE as DAY_PLAYBACK_TITLE};
 use crate::record::audio;
 use crate::log::app_dir;
 use crate::ui_kit::theme::*;
@@ -76,6 +77,7 @@ struct SettingsApp {
     confirm_update: Option<(String, Option<String>)>,
     maximized: bool,
     page: Page,
+    day_playback: Option<DayPlayback>,
     confirm_quit: bool,
     /// Se eligió "カスタム" en la calidad (aunque el valor coincida con uno de los fijos).
     custom_quality: bool,
@@ -86,6 +88,7 @@ enum Page {
     Home,
     Keys,
     General,
+    DayPlayback,
 }
 
 impl SettingsApp {
@@ -118,6 +121,7 @@ impl SettingsApp {
             confirm_update: None,
             maximized: false,
             page: Page::Home,
+            day_playback: None,
             confirm_quit: false,
             custom_quality: false,
         };
@@ -317,6 +321,12 @@ impl eframe::App for SettingsApp {
                                 page_title(ui, "一般", "Windows起動時、サウンド、アプリのデータ。");
                                 self.general_section(ui);
                                 self.about_section(ui);
+                            }
+                            Page::DayPlayback => {
+                                page_title(ui, DAY_PLAYBACK_TITLE, "選んだ日のクリップを保存した順に再生します。");
+                                if let Some(playback) = &mut self.day_playback {
+                                    playback.show(ui);
+                                }
                             }
                         }
                     });

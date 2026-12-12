@@ -4,7 +4,7 @@
 //! Al cerrar la ventana el proceso termina.
 
 mod browser;
-mod day_playback;
+pub(crate) mod day_playback;
 mod library;
 mod inspector;
 mod media;

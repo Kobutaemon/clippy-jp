@@ -10,11 +10,12 @@ use eframe::egui::{self, RichText, TextureHandle};
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTimeEx};
 
-use super::library::{self, Loader};
 use super::player::Player;
-use crate::ui_kit::theme::{
-    button, fmt_count, modal, modal_body, modal_footer, Kind, BLACK, MUTED, WHITE,
-};
+use super::{library, media};
+use crate::mf::Mf;
+use crate::ui_kit::theme::{button, fmt_count, Kind, BLACK, MUTED, WHITE};
+
+pub(crate) const TITLE: &str = "日付で連続再生";
 
 type Date = (u16, u16, u16);
 
@@ -28,7 +29,7 @@ struct Clip {
     frame: Option<(u64, TextureHandle)>,
 }
 
-pub(super) struct DayPlayback {
+pub(crate) struct DayPlayback {
     days: Vec<Day>,
     day: usize,
     next: usize,
@@ -38,7 +39,7 @@ pub(super) struct DayPlayback {
 }
 
 impl DayPlayback {
-    pub(super) fn new(root: &Path) -> Self {
+    pub(crate) fn new(root: &Path) -> Self {
         let folders = std::fs::read_dir(root)
             .into_iter()
             .flatten()
@@ -79,12 +80,13 @@ impl DayPlayback {
         }
     }
 
-    fn advance(&mut self, ctx: &egui::Context, loader: &Loader, playing: bool) {
+    fn advance(&mut self, ctx: &egui::Context, playing: bool) {
         self.clip = None;
+        let _mf = Mf::init();
         let paths = &self.days[self.day].paths;
         while let Some(path) = paths.get(self.next) {
             self.next += 1;
-            if let Some(probe) = loader.probe(path).filter(|p| p.duration > 0) {
+            if let Some(probe) = media::probe(path).ok().filter(|p| p.duration > 0) {
                 let player = Player::open_clip(path.clone(), &probe, ctx.clone());
                 if playing {
                     player.play();
@@ -101,7 +103,8 @@ impl DayPlayback {
         self.playing = false;
     }
 
-    pub(super) fn show(&mut self, ctx: &egui::Context, loader: &Loader) -> bool {
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         if let Some(clip) = &self.clip {
             let failed = clip.player.shared.error.lock().unwrap().is_some();
             if failed
@@ -109,104 +112,89 @@ impl DayPlayback {
                     && (!clip.player.playing() || clip.player.pos() >= clip.player.duration))
             {
                 self.skipped += usize::from(failed);
-                self.advance(ctx, loader, true);
+                self.advance(&ctx, self.playing);
             }
         }
-        let closed = modal(
-            ctx,
-            "day_playback",
-            "日付で連続再生",
-            "",
-            600.0,
-            |ui| {
-                modal_body(ui, |ui| {
-                    if self.days.is_empty() {
-                        ui.label("保存済みのクリップがありません。");
-                        return;
-                    }
-                    let prior_day = self.day;
-                    egui::ComboBox::from_id_salt("clip_date")
-                        .selected_text(&self.days[self.day].label)
-                        .show_ui(ui, |ui| {
-                            for (index, day) in self.days.iter().enumerate() {
-                                ui.selectable_value(
-                                    &mut self.day,
-                                    index,
-                                    format!("{}（{}件）", day.label, fmt_count(day.paths.len())),
-                                );
-                            }
-                        });
-                    if self.day != prior_day {
-                        self.clip = None;
-                        self.playing = false;
-                        self.next = 0;
-                        self.skipped = 0;
-                    }
-                    let paths = &self.days[self.day].paths;
-                    let total = paths.len();
-                    if let Some(clip) = &mut self.clip {
-                        let title = library::pretty_name(&paths[self.next - 1]);
-                        ui.add(
-                            egui::Label::new(format!(
-                                "{} / {}　{title}",
-                                fmt_count(self.next),
-                                fmt_count(total)
-                            ))
-                            .truncate(),
-                        )
-                        .on_hover_text(title);
-                        clip.preview(ui);
-                    } else {
-                        let status = if self.next == 0 {
-                            format!("{}件のクリップ", fmt_count(total))
-                        } else {
-                            "連続再生が終了しました。".into()
-                        };
-                        ui.label(RichText::new(status).color(MUTED));
-                    }
-                    if self.skipped > 0 {
-                        ui.label(
-                            RichText::new(format!(
-                                "再生できなかったクリップ：{}件",
-                                fmt_count(self.skipped)
-                            ))
-                            .color(MUTED),
-                        );
-                    }
-                });
-                if self.days.is_empty() {
-                    return;
+        if self.days.is_empty() {
+            ui.label("保存済みのクリップがありません。");
+            return;
+        }
+        let prior_day = self.day;
+        egui::ComboBox::from_id_salt("clip_date")
+            .selected_text(&self.days[self.day].label)
+            .show_ui(ui, |ui| {
+                for (index, day) in self.days.iter().enumerate() {
+                    ui.selectable_value(
+                        &mut self.day,
+                        index,
+                        format!("{}（{}件）", day.label, fmt_count(day.paths.len())),
+                    );
                 }
-                modal_footer(ui, |ui| {
-                    if let Some(clip) = &self.clip {
-                        let label = if self.playing {
-                            "一時停止"
-                        } else {
-                            "再開"
-                        };
-                        if button(ui, label, Kind::Primary).clicked() {
-                            self.playing = !self.playing;
-                            if self.playing {
-                                clip.player.play();
-                            } else {
-                                clip.player.pause();
-                            }
-                        }
-                        if button(ui, "次へ", Kind::Secondary).clicked() {
-                            self.advance(ctx, loader, self.playing);
-                        }
-                    } else if button(ui, "連続再生", Kind::Primary).clicked() {
-                        self.next = 0;
-                        self.skipped = 0;
-                        self.advance(ctx, loader, true);
+            });
+        if self.day != prior_day {
+            self.clip = None;
+            self.playing = false;
+            self.next = 0;
+            self.skipped = 0;
+        }
+        let paths = &self.days[self.day].paths;
+        let total = paths.len();
+        if let Some(clip) = &mut self.clip {
+            let title = library::pretty_name(&paths[self.next - 1]);
+            ui.add(
+                egui::Label::new(format!(
+                    "{} / {}　{title}",
+                    fmt_count(self.next),
+                    fmt_count(total)
+                ))
+                .truncate(),
+            )
+            .on_hover_text(title);
+            clip.preview(ui);
+        } else {
+            let status = if self.next == 0 {
+                format!("{}件のクリップ", fmt_count(total))
+            } else {
+                "連続再生が終了しました。".into()
+            };
+            ui.label(RichText::new(status).color(MUTED));
+        }
+        if self.skipped > 0 {
+            ui.label(
+                RichText::new(format!(
+                    "再生できなかったクリップ：{}件",
+                    fmt_count(self.skipped)
+                ))
+                .color(MUTED),
+            );
+        }
+        ui.horizontal(|ui| {
+            if let Some(clip) = &self.clip {
+                let label = if self.playing {
+                    "一時停止"
+                } else {
+                    "再開"
+                };
+                if button(ui, label, Kind::Primary).clicked() {
+                    self.playing = !self.playing;
+                    if self.playing {
+                        clip.player.play();
+                    } else {
+                        clip.player.pause();
                     }
-                });
-            },
-        );
-        if self.playing && !closed {
+                }
+                if button(ui, "次へ", Kind::Secondary).clicked() {
+                    self.advance(&ctx, self.playing);
+                }
+            } else if button(ui, "連続再生", Kind::Primary).clicked() {
+                self.next = 0;
+                self.skipped = 0;
+                self.advance(&ctx, true);
+            }
+        });
+        if self.playing {
             ctx.request_repaint_after(Duration::from_millis(50));
         }
-        closed
     }
 }
 

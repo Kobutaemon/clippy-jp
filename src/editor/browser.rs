@@ -10,7 +10,7 @@ use eframe::egui::{self, Align, Align2, Color32, CursorIcon, FontId, Layout, Pos
 
 use crate::ui_kit::theme::*;
 use crate::ui_kit::window::open_folder;
-use super::day_playback::DayPlayback;
+use super::day_playback::{DayPlayback, TITLE};
 use super::library::{self, Asset, Folder};
 use super::shortcuts::{self, Act};
 use super::EditorApp;
@@ -204,7 +204,7 @@ impl EditorApp {
             });
         });
         ui.add_space(10.0);
-        if wide_button(ui, "日付で連続再生", Kind::Secondary, 32.0).clicked() {
+        if wide_button(ui, TITLE, Kind::Secondary, 32.0).clicked() {
             self.pause();
             self.browser.day_playback = Some(DayPlayback::new(&self.cfg.output_dir));
         }
@@ -559,7 +559,10 @@ impl EditorApp {
     /// Los diálogos de la biblioteca: confirmar antes de borrar y elegir el nombre de una carpeta.
     pub(super) fn library_dialogs(&mut self, ctx: &egui::Context) {
         if let Some(playback) = &mut self.browser.day_playback {
-            if playback.show(ctx, &self.loader) {
+            let closed = modal(ctx, "day_playback", TITLE, "", 600.0, |ui| {
+                modal_body(ui, |ui| playback.show(ui));
+            });
+            if closed {
                 self.browser.day_playback = None;
             }
             return;
