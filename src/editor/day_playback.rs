@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
+use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use eframe::egui::{self, RichText, TextureHandle};
@@ -13,7 +14,7 @@ use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificL
 use super::player::Player;
 use super::{library, media};
 use crate::mf::Mf;
-use crate::ui_kit::theme::{button, fmt_count, Kind, BLACK, MUTED, WHITE};
+use crate::ui_kit::theme::{button, fmt_count, Kind, BLACK, CONTROL, MUTED, WHITE};
 
 pub(crate) const TITLE: &str = "日付で連続再生";
 
@@ -22,6 +23,11 @@ type Date = (u16, u16, u16);
 struct Day {
     label: String,
     paths: Vec<PathBuf>,
+}
+
+struct Thumbnails {
+    pending: Receiver<Option<egui::ColorImage>>,
+    covers: Vec<Option<TextureHandle>>,
 }
 
 struct Clip {
@@ -36,6 +42,7 @@ pub(crate) struct DayPlayback {
     clip: Option<Clip>,
     playing: bool,
     skipped: usize,
+    thumbnails: Option<Thumbnails>,
 }
 
 impl DayPlayback {
@@ -77,6 +84,7 @@ impl DayPlayback {
             clip: None,
             playing: false,
             skipped: 0,
+            thumbnails: None,
         }
     }
 
@@ -131,11 +139,13 @@ impl DayPlayback {
                     );
                 }
             });
-        if self.day != prior_day {
+        let changed_day = self.day != prior_day;
+        if changed_day {
             self.clip = None;
             self.playing = false;
             self.next = 0;
             self.skipped = 0;
+            self.thumbnails = None;
         }
         let paths = &self.days[self.day].paths;
         let total = paths.len();
@@ -192,9 +202,103 @@ impl DayPlayback {
                 self.advance(&ctx, true);
             }
         });
+        let paths = &self.days[self.day].paths;
+        let thumbnails = self
+            .thumbnails
+            .get_or_insert_with(|| Thumbnails::new(paths.clone(), ctx.clone()));
+        thumbnails.show(ui, paths, changed_day);
+
         if self.playing {
             ctx.request_repaint_after(Duration::from_millis(50));
         }
+    }
+}
+
+impl Thumbnails {
+    fn new(paths: Vec<PathBuf>, ctx: egui::Context) -> Self {
+        let (tx, pending) = mpsc::sync_channel(2);
+        std::thread::spawn(move || {
+            let _mf = Mf::init();
+            for path in paths {
+                let cover = media::probe(&path)
+                    .ok()
+                    .and_then(|probe| library::cover_image(&path, &probe));
+                if tx.send(cover).is_err() {
+                    break;
+                }
+                ctx.request_repaint();
+            }
+        });
+        Self {
+            pending,
+            covers: Vec::new(),
+        }
+    }
+
+    fn show(&mut self, ui: &mut egui::Ui, paths: &[PathBuf], reset_scroll: bool) {
+        self.covers.extend(self.pending.try_iter().map(|cover| {
+            cover.map(|image| {
+                ui.ctx()
+                    .load_texture("day_cover", image, egui::TextureOptions::LINEAR)
+            })
+        }));
+
+        let width = 132.0_f32.min(ui.available_width());
+        let height = width * 9.0 / 16.0;
+        let gap = ui.spacing().item_spacing.x;
+        let columns = (((ui.available_width() + gap) / (width + gap)).floor() as usize).max(1);
+        let caption_height = ui.text_style_height(&egui::TextStyle::Small);
+        let row_height = height + caption_height + 4.0;
+        let mut scroll = egui::ScrollArea::vertical()
+            .id_salt("day_covers")
+            .max_height(222.0)
+            .auto_shrink([false, true]);
+        if reset_scroll {
+            scroll = scroll.vertical_scroll_offset(0.0);
+        }
+        scroll.show_rows(ui, row_height, paths.len().div_ceil(columns), |ui, rows| {
+            for row in rows {
+                ui.horizontal_top(|ui| {
+                    let start = row * columns;
+                    let end = (start + columns).min(paths.len());
+                    for (offset, path) in paths[start..end].iter().enumerate() {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(width, row_height),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_width(width);
+                                ui.spacing_mut().item_spacing.y = 4.0;
+                                let title = library::pretty_name(path);
+                                let (rect, response) = ui.allocate_exact_size(
+                                    egui::vec2(width, height),
+                                    egui::Sense::hover(),
+                                );
+                                let cover = self.covers.get(start + offset);
+                                if let Some(Some(texture)) = cover {
+                                    paint_frame(ui, rect, texture);
+                                } else {
+                                    ui.painter().rect_filled(rect, 4.0, CONTROL);
+                                    ui.painter().text(
+                                        rect.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        if cover.is_some() {
+                                            "プレビューなし"
+                                        } else {
+                                            "読み込み中…"
+                                        },
+                                        egui::TextStyle::Small.resolve(ui.style()),
+                                        MUTED,
+                                    );
+                                }
+                                response.on_hover_text(&title);
+                                ui.add(egui::Label::new(RichText::new(&title).small()).truncate())
+                                    .on_hover_text(title);
+                            },
+                        );
+                    }
+                });
+            }
+        });
     }
 }
 
@@ -225,19 +329,25 @@ impl Clip {
             (ui.ctx().screen_rect().height() * 0.42).min(320.0),
         );
         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-        ui.painter().rect_filled(rect, 0.0, BLACK);
         if let Some((_, texture)) = &self.frame {
-            let original = texture.size_vec2();
-            let scale = (size.x / original.x).min(size.y / original.y);
-            let image = egui::Rect::from_center_size(rect.center(), original * scale);
-            ui.painter().image(
-                texture.id(),
-                image,
-                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-                WHITE,
-            );
+            paint_frame(ui, rect, texture);
+        } else {
+            ui.painter().rect_filled(rect, 0.0, BLACK);
         }
     }
+}
+
+fn paint_frame(ui: &egui::Ui, rect: egui::Rect, texture: &TextureHandle) {
+    ui.painter().rect_filled(rect, 0.0, BLACK);
+    let original = texture.size_vec2();
+    let scale = (rect.width() / original.x).min(rect.height() / original.y);
+    let image = egui::Rect::from_center_size(rect.center(), original * scale);
+    ui.painter().image(
+        texture.id(),
+        image,
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+        WHITE,
+    );
 }
 
 fn local_date(stamp: u64) -> Option<Date> {
